@@ -35,6 +35,9 @@ services:
     restart: unless-stopped
 
   server:
+    # Published by the CI "docker" job (publish-images); `docker compose pull`
+    # fetches it, `up --build` builds it locally and tags it with this name.
+    image: ghcr.io/giuseppescardino/arcanum-server:${ARCANUM_IMAGE_TAG:-latest}
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -57,6 +60,7 @@ services:
     restart: unless-stopped
 
   backup:
+    image: ghcr.io/giuseppescardino/arcanum-backup:${ARCANUM_IMAGE_TAG:-latest}
     build: backup
     networks: [backend]
     security_opt: ["no-new-privileges:true"]

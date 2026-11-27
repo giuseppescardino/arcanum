@@ -17,6 +17,17 @@ docker compose up -d --build
 
 Caddy terminates TLS with a Let's Encrypt certificate and forwards requests to `arcanum-server` on the internal network. Database migrations run automatically at startup.
 
+### Pre-built images
+
+The CI workflow can publish the `server` and `backup` images to GitHub Container Registry (linux/amd64): run it with the `publish-images` option (`gh workflow run ci.yml -f publish-images=true`). On the host you then don't need the source or a compiler:
+
+```bash
+docker compose pull server backup db
+docker compose up -d
+```
+
+The images are named `ghcr.io/<owner>/arcanum-server` and `arcanum-backup` (tags `latest` and the commit SHA; pin one with `ARCANUM_IMAGE_TAG` in `.env`). A package published from a public repository starts out private: make it public in the package settings, or run `docker login ghcr.io` on the host with a token that has `read:packages`. For another owner, override `image:` in a `docker-compose.override.yml`.
+
 ### Configuration
 
 | Variable | Default | Meaning |
