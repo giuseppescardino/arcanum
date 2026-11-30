@@ -18,7 +18,7 @@ x-logging: &logging
 services:
   db:
     # Major version pinned: minor updates are bug and security fixes.
-    image: postgres:18
+    image: postgres:19
     networks: [backend]
     security_opt: ["no-new-privileges:true"]
     logging: *logging
