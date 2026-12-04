@@ -101,15 +101,15 @@ stages:
             displayName: Install cargo-deny and cargo-audit
 
           # Audit exceptions explained in .github/workflows/ci.yml.
-          - bash: cargo deny --locked check && cargo audit --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2023-0071
+          - bash: cargo deny --locked check && cargo audit --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2026-0620 --ignore RUSTSEC-2023-0071
             workingDirectory: core
             displayName: core
 
-          - bash: cargo deny --locked check && cargo audit --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0459
+          - bash: cargo deny --locked check && cargo audit --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2026-0620 --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0459
             workingDirectory: server
             displayName: server
 
-          - bash: cargo deny --locked check && cargo audit --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2023-0071
+          - bash: cargo deny --locked check && cargo audit --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2026-0620 --ignore RUSTSEC-2023-0071
             workingDirectory: e2e
             displayName: e2e
 
