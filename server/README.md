@@ -63,19 +63,19 @@ Files are named `arcanum-YYYYMMDD-HHMMSS.dump.age` (UTC). They are first written
 
 ### Setup
 
-1. Generate the age key pair (from the `deploy` folder; for the development compose add `-f docker-compose.dev.yml`):
+1. Generate the age key pair (from the `deploy` folder; for the development compose add `-f docker-compose.dev.yml`). `-pq` makes a post-quantum key (hybrid ML-KEM-768 + X25519, age 1.3 or later, included in the image), so a backup copied today cannot be decrypted by a future quantum computer:
 
    ```bash
-   docker compose run --rm -T backup age-keygen > arcanum-backup-key.txt
+   docker compose run --rm -T backup age-keygen -pq > arcanum-backup-key.txt
    chmod 600 arcanum-backup-key.txt
    ```
 
    The file contains the private key, which is needed **only to restore**: move it away from the server and from the backup folder (a password manager, a USB stick, printed together with the Emergency Kit). Without it the backups are unreadable.
 
-2. Put the public key (the `public key: age1…` line of the file) in `deploy/.env`:
+2. Put the public key (the `public key: age1pq1…` line of the file) in `deploy/.env`:
 
    ```
-   BACKUP_AGE_RECIPIENT=age1...
+   BACKUP_AGE_RECIPIENT=age1pq1...
    ```
 
 3. Optional: choose the folder with `BACKUP_DIR` (default `./backups`, i.e. `deploy/backups`, ignored by git). It must be an absolute path, because Compose does not expand `~`. To keep a copy off the machine, point it at a synced folder: the dumps are encrypted and the container needs no cloud credentials, since the service's own client uploads them.
@@ -91,6 +91,19 @@ Files are named `arcanum-YYYYMMDD-HHMMSS.dump.age` (UTC). They are first written
    ```bash
    docker compose up -d --build backup
    docker compose logs backup   # should show "backup created: ..."
+   ```
+
+### Switching to a post-quantum key
+
+Older setups used a classic X25519 key (`age1…`); the service still accepts it but logs a warning at startup. To switch:
+
+1. Generate a new key with `age-keygen -pq` as in step 1 of the setup, into a new file (e.g. `arcanum-backup-key-pq.txt`).
+2. Replace `BACKUP_AGE_RECIPIENT` in `deploy/.env` with its `age1pq1…` public key and restart the service (`docker compose up -d backup`).
+3. **Keep the old private key** until the last backup made with it has rotated out (14 days; `*-pre-restore` backups never expire). The simplest way is one file holding both keys, which `restore.sh --key` accepts for old and new backups alike:
+
+   ```bash
+   cat arcanum-backup-key.txt arcanum-backup-key-pq.txt > arcanum-backup-keys.txt
+   chmod 600 arcanum-backup-keys.txt
    ```
 
 ### Manual backup and listing

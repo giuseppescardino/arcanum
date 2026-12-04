@@ -200,7 +200,7 @@ A large quantum computer would break elliptic-curve cryptography (Shor) and halv
 |---|---|---|---|
 | TLS to the sync server and the breach check | Hybrid **X25519MLKEM768**: the client (`rustls` + `aws-lc-rs`, `arcanum-sync/src/tls.rs`) offers it first, and Caddy accepts it; X25519 only as a fallback for servers without it | Nothing, once both ends use the hybrid group | Done |
 | Browser bridge pairing | X25519 | The per-browser AES key, so later requests on that browser (recording needs root on the device) | Hybrid X25519 + ML-KEM-768 pairing planned |
-| Server backups (`age`) | X25519 recipient | Database dump: ciphertexts, OPAQUE records, token hashes | Hybrid `age1pq1…` recipient planned |
+| Server backups (`age`) | Hybrid ML-KEM-768 + X25519 recipient (`age1pq1…`, age 1.3) for new setups; the service warns at startup if it is still given a classic X25519 key | Nothing with a post-quantum key; with an old X25519 key, the database dump (ciphertexts, OPAQUE records, token hashes) | Done (existing installs: switch the key, see `server/README.md`) |
 | OPAQUE login | Ristretto255 OPRF + 3DH | The server's OPRF key and the session key. Not the Auth Key: an offline guess still needs the Secret Key's 128 bits | No post-quantum OPRF is standardized; monitored |
 
 ## Known residual risks

@@ -1,6 +1,19 @@
 # Piano di migrazione post-quantum
 
-Data: 2026-12-03 · Stato: Fase 0 completata, Fase 1 implementata sul branch `feat/pq-hybrid-tls` (vedi "Risultati Fase 1").
+Data: 2026-12-03 · Stato: Fasi 0, 1 e 2 completate sul branch `feat/pq-hybrid-tls` (vedi "Risultati Fase 1" e "Risultati Fase 2").
+
+## Risultati Fase 2 (2026-12-04)
+
+- **Immagine di backup:** `age` v1.3.2 è compilato in uno stage `golang:1.25.14-trixie` con `go install filippo.io/age/cmd/...@v1.3.2` (`CGO_ENABLED=0`, `GOTOOLCHAIN=local`). Il modulo è verificato contro sum.golang.org, quindi non servono checksum scritti a mano né il pacchetto Debian 1.2.1.
+- **`backup.sh`:** il messaggio di aiuto indica `age-keygen -pq`; all'avvio il servizio scrive un avviso se `BACKUP_AGE_RECIPIENT` non è `age1pq1…`. Se manca il destinatario, il servizio continua a fermarsi con errore.
+- **`restore.sh`:** nessuna modifica di codice, perché `age -i` accetta un file con più chiavi. Documentato come tenere la chiave vecchia accanto a quella nuova.
+- **Documentazione:** `.env.example`, `server/README.md` (setup con `-pq` e la sezione "Switching to a post-quantum key") e SECURITY.md.
+- **Test end-to-end** (compose di sviluppo, progetto Docker isolato, poi rimosso):
+  - `age --version` dà v1.3.2; `age-keygen -pq` produce `AGE-SECRET-KEY-PQ-1…` e `age1pq1…`.
+  - Backup con la chiave classica (stanza `X25519`, con l'avviso nei log) e con quella PQ (stanza `mlkem768x25519`, nessun avviso, ~1,5 KB in più).
+  - `restore.sh` con un unico file che contiene entrambe le chiavi ripristina sia il backup PQ sia quello classico. Lo stato del database torna quello atteso (conteggio degli inviti 2, poi 1) e i backup di sicurezza pre-ripristino sono PQ.
+  - Con la sola chiave classica su un backup PQ, il ripristino si ferma alla verifica e il database resta intatto.
+- **Da fare in produzione:** generare la chiave PQ, aggiornare `BACKUP_AGE_RECIPIENT`, ricostruire il servizio `backup` e conservare la chiave vecchia finché i backup fatti con essa non sono scaduti.
 
 ## Risultati Fase 1 (2026-12-04)
 
