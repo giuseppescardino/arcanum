@@ -468,19 +468,31 @@ class FakeFileDialogs implements FileDialogs {
 
 /// Reversible stand-in for the bridge crypto: "ciphertext" is base64 of
 /// `client|direction|plaintext`, so tests can read and forge messages. Its
-/// commitment rule: the commitment must equal the nonce.
+/// rules: the ML-KEM key must be [ekLength] bytes, and the commitment must
+/// equal the nonce.
 class FakeBridgeCrypto implements BridgeCrypto {
   static const code = '123456';
+  static const ekLength = 1184;
 
   @override
-  BridgeAppKey pairBegin() => BridgeAppKey(
-    appPub: Uint8List.fromList(List.filled(32, 9)),
-    secret: Uint8List.fromList(List.filled(32, 1)),
-  );
+  BridgeAppKey pairBegin(Uint8List ek) {
+    if (ek.length != ekLength) {
+      throw const VaultFailure(
+        code: VaultFailureCode.invalidInput,
+        message: '',
+      );
+    }
+    return BridgeAppKey(
+      appPub: Uint8List.fromList(List.filled(32, 9)),
+      ct: Uint8List.fromList(List.filled(1088, 8)),
+      secret: Uint8List.fromList(List.filled(64, 1)),
+    );
+  }
 
   @override
   BridgePairing pairFinish(
     BridgeAppKey appKey,
+    Uint8List ek,
     Uint8List extPub,
     Uint8List nonce,
     Uint8List commit,

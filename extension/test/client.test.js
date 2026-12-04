@@ -3,7 +3,16 @@ import assert from 'node:assert/strict';
 import Arcanum from './load.js';
 
 const { BridgeClient, PORTS } = Arcanum;
-const { commitment, derive, fromB64, generateKeyPair, importKey, open, seal, toB64 } = Arcanum;
+const { commitment, derive, fromB64, generateKeyPair, importKey, mlKem768, open, seal, toB64 } = Arcanum;
+
+// The app's answer to pair_start: its X25519 key and an ML-KEM ciphertext
+// to the browser's `ek`. Returns the JSON body and what the app keeps.
+async function appStart(b) {
+  const app = await generateKeyPair();
+  const ek = fromB64(b.ek);
+  const { cipherText: ct, sharedSecret } = mlKem768.encapsulate(ek);
+  return { json: { pairing: 'p1', pub: toB64(app.publicRaw), ct: toB64(ct) }, app, ek, ct, sharedSecret };
+}
 
 class MemoryStorage {
   constructor(init = {}) { this.data = { ...init }; }
@@ -27,7 +36,7 @@ function fakeFetch(handlers) {
   return { fetch, calls };
 }
 
-const arcanumHello = async (b) => (b.type === 'hello' ? { json: { app: 'arcanum', protocol: 1, pairing: false } } : { status: 400, json: { error: 'bad_request' } });
+const arcanumHello = async (b) => (b.type === 'hello' ? { json: { app: 'arcanum', protocol: 2, pairing: false } } : { status: 400, json: { error: 'bad_request' } });
 
 const KEY = new Uint8Array(32).fill(4);
 const paired = async () => new MemoryStorage({ pairing: { client: 'c1', key: KEY.slice() } });
@@ -113,7 +122,7 @@ test('re-probes when the remembered port stops answering', async () => {
 });
 
 test('pairing: commits, reveals, shows the code and stores the key once approved', async () => {
-  const app = await generateKeyPair();
+  let started;
   let derived;
   let commit;
   let polls = 0;
@@ -121,16 +130,19 @@ test('pairing: commits, reveals, shows the code and stores the key once approved
   const { fetch } = fakeFetch({
     [PORTS[0]]: async (b) => {
       order.push(b.type);
-      if (b.type === 'hello') return { json: { app: 'arcanum', protocol: 1, pairing: true } };
+      if (b.type === 'hello') return { json: { app: 'arcanum', protocol: 2, pairing: true } };
       if (b.type === 'pair_start') {
         assert.equal(b.pub, undefined, 'the key must not be sent before the app answers');
+        assert.equal(fromB64(b.ek).length, 1184);
         commit = b.commit;
-        return { json: { pairing: 'p1', pub: toB64(app.publicRaw) } };
+        started = await appStart(b);
+        return { json: started.json };
       }
       if (b.type === 'pair_reveal') {
         const extPub = fromB64(b.pub);
-        assert.equal(toB64(await commitment(extPub, fromB64(b.nonce))), commit);
-        derived = await derive(app.privateKey, extPub, app.publicRaw, extPub);
+        const { app, ek, ct, sharedSecret } = started;
+        assert.equal(toB64(await commitment(extPub, ek, fromB64(b.nonce))), commit);
+        derived = await derive(app.privateKey, extPub, sharedSecret, { extPub, appPub: app.publicRaw, ek, ct });
         return { json: {} };
       }
       if (b.type === 'pair_status') {
@@ -152,11 +164,10 @@ test('pairing: commits, reveals, shows the code and stores the key once approved
 });
 
 test('a refused reveal ends the pairing', async () => {
-  const app = await generateKeyPair();
   const { fetch } = fakeFetch({
     [PORTS[0]]: async (b) => {
       if (b.type === 'hello') return arcanumHello(b);
-      if (b.type === 'pair_start') return { json: { pairing: 'p1', pub: toB64(app.publicRaw) } };
+      if (b.type === 'pair_start') return { json: (await appStart(b)).json };
       return { status: 400, json: { error: 'bad_request' } };
     },
   });
@@ -164,6 +175,23 @@ test('a refused reveal ends the pairing', async () => {
   let shown = false;
   await assert.rejects(c.pair('Chrome', () => { shown = true; }), { code: 'pairing_rejected' });
   assert.equal(shown, false);
+});
+
+test('an answer without a valid ML-KEM ciphertext ends the pairing before the reveal', async () => {
+  for (const bad of [undefined, toB64(new Uint8Array(100))]) {
+    const order = [];
+    const { fetch } = fakeFetch({
+      [PORTS[0]]: async (b) => {
+        order.push(b.type);
+        if (b.type === 'hello') return arcanumHello(b);
+        const { json } = await appStart(b);
+        return { json: { ...json, ct: bad } };
+      },
+    });
+    const c = new BridgeClient(opts(fetch, new MemoryStorage()));
+    await assert.rejects(c.pair('Chrome', () => {}), { code: 'bad_response' });
+    assert.ok(!order.includes('pair_reveal'));
+  }
 });
 
 test('pairing closed in the app', async () => {
@@ -175,11 +203,10 @@ test('pairing closed in the app', async () => {
 });
 
 test('pairing rejected in the app', async () => {
-  const app = await generateKeyPair();
   const { fetch } = fakeFetch({
     [PORTS[0]]: async (b) => {
       if (b.type === 'hello') return arcanumHello(b);
-      if (b.type === 'pair_start') return { json: { pairing: 'p1', pub: toB64(app.publicRaw) } };
+      if (b.type === 'pair_start') return { json: (await appStart(b)).json };
       if (b.type === 'pair_reveal') return { json: {} };
       return { json: { state: 'rejected' } };
     },

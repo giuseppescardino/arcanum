@@ -1,5 +1,7 @@
-// Pairing and envelope crypto, mirroring core/arcanum-bridge with WebCrypto:
-// X25519 + HKDF-SHA256 for pairing, AES-256-GCM for messages.
+// Pairing and envelope crypto, mirroring core/arcanum-bridge: hybrid
+// X25519 (WebCrypto) + ML-KEM-768 (lib/ml-kem768.js, loaded first) with
+// HKDF-SHA256 for pairing, AES-256-GCM for messages. See
+// docs/superpowers/specs/2026-12-04-pq-bridge-pairing-design.md.
 // Classic script (no import/export) so it loads in every browser's
 // background (importScripts), popup and tests; sets globalThis.Arcanum.
 
@@ -9,10 +11,12 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 const subtle = globalThis.crypto.subtle;
 
-const PAIR_LABEL = enc.encode('pm/bridge-pair/v1');
-const KEY_INFO = enc.encode('pm/bridge-key/v1');
-const CODE_INFO = enc.encode('pm/bridge-code/v1');
-const COMMIT_LABEL = enc.encode('pm/bridge-commit/v1');
+const PAIR_LABEL = enc.encode('pm/bridge-pair/v2');
+const KEY_INFO = enc.encode('pm/bridge-key/v2');
+const CODE_INFO = enc.encode('pm/bridge-code/v2');
+const COMMIT_LABEL = enc.encode('pm/bridge-commit/v2');
+const KEM_EK_LEN = 1184;
+const KEM_CT_LEN = 1088;
 const AAD_LABEL = { req: 'pm/bridge-req/v1', res: 'pm/bridge-res/v1' };
 
 // PKCS#8 header for a raw X25519 private key (RFC 8410).
@@ -50,23 +54,47 @@ async function keyPairFromScalar(scalar) {
   return withPublic(key);
 }
 
+const mlKem = () => globalThis.Arcanum.mlKem768;
+
 /**
- * SHA-256(label ‖ extPub ‖ nonce): sent before the app's key is known, so
- * a man in the middle cannot search for a key that matches the code.
+ * Fresh ML-KEM-768 key pair: { ek (1184 bytes, sent to the app), dk }.
+ * `seed` (64 bytes, d ‖ z) only for test vectors.
  */
-async function commitment(extPub, nonce) {
-  return new Uint8Array(await subtle.digest('SHA-256', concat(COMMIT_LABEL, extPub, nonce)));
+function generateKemKeyPair(seed) {
+  const { publicKey, secretKey } = mlKem().keygen(seed);
+  return { ek: publicKey, dk: secretKey };
+}
+
+/** The ML-KEM shared secret carried by the app's ciphertext. */
+function kemDecapsulate(ct, dk) {
+  if (ct.length !== KEM_CT_LEN) throw new Error('bad ciphertext');
+  return mlKem().decapsulate(ct, dk);
 }
 
 /**
- * Derives the message key and the 6-digit code. `extPub`/`appPub` fix the
- * transcript order; `peer` is the other side's public key.
+ * SHA-256(label ‖ extPub ‖ ek ‖ nonce): sent before the app's key is known,
+ * so a man in the middle cannot search for a key that matches the code.
  */
-async function derive(privateKey, extPub, appPub, peer) {
+async function commitment(extPub, ek, nonce) {
+  return new Uint8Array(await subtle.digest('SHA-256', concat(COMMIT_LABEL, extPub, ek, nonce)));
+}
+
+/**
+ * Derives the message key and the 6-digit code from this side's X25519
+ * key, the other side's X25519 public key `peer` and the ML-KEM shared
+ * secret. `t` = { extPub, appPub, ek, ct }, hashed in that order by both.
+ */
+async function derive(privateKey, peer, kemShared, t) {
+  if (t.extPub.length !== 32 || t.appPub.length !== 32 || t.ek.length !== KEM_EK_LEN || t.ct.length !== KEM_CT_LEN || kemShared.length !== 32) {
+    throw new Error('bad pairing input');
+  }
   const peerKey = await subtle.importKey('raw', peer, { name: 'X25519' }, false, []);
-  const shared = await subtle.deriveBits({ name: 'X25519', public: peerKey }, privateKey, 256);
-  const th = new Uint8Array(await subtle.digest('SHA-256', concat(PAIR_LABEL, extPub, appPub)));
-  const ikm = await subtle.importKey('raw', shared, 'HKDF', false, ['deriveBits']);
+  const shared = new Uint8Array(await subtle.deriveBits({ name: 'X25519', public: peerKey }, privateKey, 256));
+  const th = new Uint8Array(await subtle.digest('SHA-256', concat(PAIR_LABEL, t.extPub, t.appPub, t.ek, t.ct)));
+  const ikmRaw = concat(shared, kemShared);
+  const ikm = await subtle.importKey('raw', ikmRaw, 'HKDF', false, ['deriveBits']);
+  shared.fill(0);
+  ikmRaw.fill(0);
   const hkdf = (info, bits) => subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: th, info }, ikm, bits);
   const keyRaw = new Uint8Array(await hkdf(KEY_INFO, 256));
   const codeNum = new DataView(await hkdf(CODE_INFO, 32)).getUint32(0) % 1_000_000;
@@ -92,5 +120,5 @@ async function open(key, client, dir, b64) {
   return dec.decode(pt);
 }
 
-Object.assign(globalThis.Arcanum, { commitment, fromHex, toB64, fromB64, generateKeyPair, keyPairFromScalar, derive, importKey, seal, open });
+Object.assign(globalThis.Arcanum, { commitment, fromHex, toB64, fromB64, generateKeyPair, keyPairFromScalar, generateKemKeyPair, kemDecapsulate, derive, importKey, seal, open });
 })();

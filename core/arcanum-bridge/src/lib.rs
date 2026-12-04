@@ -8,7 +8,10 @@ mod pairing;
 mod replay;
 
 pub use envelope::{open, seal, seal_with_nonce, Direction};
-pub use pairing::{commitment, derive, verify_commitment, EphemeralKey, Paired, COMMIT_NONCE_LEN};
+pub use pairing::{
+    commitment, derive, encapsulate, encapsulate_with, verify_commitment, Encapsulated,
+    EphemeralKey, KemKey, Paired, Transcript, COMMIT_NONCE_LEN, KEM_CT_LEN, KEM_EK_LEN,
+};
 pub use replay::ReplayGuard;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

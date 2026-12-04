@@ -81,9 +81,15 @@ void main() {
 
   final extPub = base64.encode(List.filled(32, 3));
   final nonce = base64.encode(List.filled(32, 5));
+  final ek = base64.encode(List.filled(FakeBridgeCrypto.ekLength, 6));
 
   Future<Map<String, Object?>> start([String name = 'Chrome']) async =>
-      (await post({'type': 'pair_start', 'name': name, 'commit': nonce})).$2;
+      (await post({
+        'type': 'pair_start',
+        'name': name,
+        'commit': nonce,
+        'ek': ek,
+      })).$2;
 
   Future<(int, Map<String, Object?>, HttpHeaders)> reveal(
     Object? pairing, {
@@ -175,7 +181,7 @@ void main() {
   test('hello reports the pairing state', () async {
     var (status, body, _) = await post({'type': 'hello'}, origin: null);
     expect(status, 200);
-    expect(body, {'app': 'arcanum', 'protocol': 1, 'pairing': false});
+    expect(body, {'app': 'arcanum', 'protocol': 2, 'pairing': false});
     server.openPairing();
     (_, body, _) = await post({'type': 'hello'});
     expect(body['pairing'], true);
@@ -191,6 +197,7 @@ void main() {
       'type': 'pair_start',
       'name': 'Chrome',
       'commit': nonce,
+      'ek': ek,
     });
     expect(status, 403);
     expect(body, {'error': 'pairing_closed'});
@@ -285,6 +292,37 @@ void main() {
     expect(server.pending, isNull);
   });
 
+  test(
+    'pair_start answers with the app key and the ML-KEM ciphertext',
+    () async {
+      server.openPairing();
+      final s = await start();
+      expect(base64.decode(s['pub'] as String), hasLength(32));
+      expect(base64.decode(s['ct'] as String), hasLength(1088));
+    },
+  );
+
+  test('pair_start without a valid ML-KEM key is refused', () async {
+    server.openPairing();
+    for (final bad in <Object?>[
+      null,
+      'not base64!',
+      base64.encode(List.filled(10, 6)),
+    ]) {
+      final (status, body, _) = await post({
+        'type': 'pair_start',
+        'name': 'Chrome',
+        'commit': nonce,
+        'ek': bad,
+      });
+      expect(status, 400);
+      expect(body, {'error': 'bad_request'});
+    }
+    expect(server.pending, isNull);
+    // The window stays open for a well-formed attempt.
+    expect((await start())['pairing'], isNotNull);
+  });
+
   test('a second pair_start is busy', () async {
     server.openPairing();
     await start();
@@ -292,6 +330,7 @@ void main() {
       'type': 'pair_start',
       'name': 'Opera',
       'commit': nonce,
+      'ek': ek,
     });
     expect(status, 409);
     expect(body, {'error': 'pairing_busy'});
@@ -313,6 +352,7 @@ void main() {
       'type': 'pair_start',
       'name': 'Chrome',
       'commit': nonce,
+      'ek': ek,
     });
     expect(status, 403);
   });

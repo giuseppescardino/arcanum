@@ -12,20 +12,25 @@ import 'vault.dart';
 // These functions are ignored because they are not marked as `pub`: `invalid`, `key32`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`
 
-/// Answers a browser's `pair_start` (which carries only its commitment)
-/// with a fresh key pair.
-BridgeAppKey bridgePairBegin() =>
-    RustLib.instance.api.crateApiBridgeBridgePairBegin();
+/// Answers a browser's `pair_start` (its commitment and ML-KEM key `ek`)
+/// with a fresh X25519 key pair and an ML-KEM ciphertext to `ek`. Both are
+/// fixed before the browser reveals its X25519 key.
+BridgeAppKey bridgePairBegin({required List<int> ek}) =>
+    RustLib.instance.api.crateApiBridgeBridgePairBegin(ek: ek);
 
 /// Checks the browser's revealed key against its commitment, then derives
 /// the message key and the verification code.
 BridgePairing bridgePairFinish({
   required List<int> secret,
+  required List<int> ct,
+  required List<int> ek,
   required List<int> extPub,
   required List<int> nonce,
   required List<int> commit,
 }) => RustLib.instance.api.crateApiBridgeBridgePairFinish(
   secret: secret,
+  ct: ct,
+  ek: ek,
   extPub: extPub,
   nonce: nonce,
   commit: commit,
@@ -53,16 +58,27 @@ String bridgeSealResponse({
   plaintext: plaintext,
 );
 
-/// The app's ephemeral key pair for one pairing, held by Dart only until
-/// the browser reveals its key (at most the 120 s pairing window).
+/// The app's side of one pairing (hybrid X25519 + ML-KEM-768), held by
+/// Dart only until the browser reveals its key (at most the 120 s pairing
+/// window).
 class BridgeAppKey {
+  /// X25519 public key, sent in the `pair_start` answer.
   final Uint8List appPub;
+
+  /// ML-KEM-768 ciphertext to the browser's key, sent with `app_pub`.
+  final Uint8List ct;
+
+  /// X25519 scalar ‖ ML-KEM shared secret (64 bytes).
   final Uint8List secret;
 
-  const BridgeAppKey({required this.appPub, required this.secret});
+  const BridgeAppKey({
+    required this.appPub,
+    required this.ct,
+    required this.secret,
+  });
 
   @override
-  int get hashCode => appPub.hashCode ^ secret.hashCode;
+  int get hashCode => appPub.hashCode ^ ct.hashCode ^ secret.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -70,6 +86,7 @@ class BridgeAppKey {
       other is BridgeAppKey &&
           runtimeType == other.runtimeType &&
           appPub == other.appPub &&
+          ct == other.ct &&
           secret == other.secret;
 }
 

@@ -1,5 +1,7 @@
 # Browser extension (Chrome, Opera, Safari) — design
 
+> **Pairing superseded (2026-12-04):** the pairing below (X25519, `pm/bridge-*/v1` labels) is replaced by the hybrid X25519 + ML-KEM-768 pairing v2 in [2026-12-04-pq-bridge-pairing-design.md](2026-12-04-pq-bridge-pairing-design.md). Message encryption is unchanged.
+
 Status: approved 2026-11-11; revised the same day after the branch review (commit-then-reveal pairing, typed code, capture rules, key storage). The as-built threat model is in `docs/SECURITY.md` → "Browser extension".
 
 ## Goal

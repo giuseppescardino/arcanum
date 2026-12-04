@@ -210,10 +210,12 @@ abstract class RustLibApi extends BaseApi {
     required String ciphertext,
   });
 
-  BridgeAppKey crateApiBridgeBridgePairBegin();
+  BridgeAppKey crateApiBridgeBridgePairBegin({required List<int> ek});
 
   BridgePairing crateApiBridgeBridgePairFinish({
     required List<int> secret,
+    required List<int> ct,
+    required List<int> ek,
     required List<int> extPub,
     required List<int> nonce,
     required List<int> commit,
@@ -1279,30 +1281,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  BridgeAppKey crateApiBridgeBridgePairBegin() {
+  BridgeAppKey crateApiBridgeBridgePairBegin({required List<int> ek}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(ek, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bridge_app_key,
-          decodeErrorData: null,
+          decodeErrorData: sse_decode_vault_failure,
         ),
         constMeta: kCrateApiBridgeBridgePairBeginConstMeta,
-        argValues: [],
+        argValues: [ek],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiBridgeBridgePairBeginConstMeta =>
-      const TaskConstMeta(debugName: "bridge_pair_begin", argNames: []);
+      const TaskConstMeta(debugName: "bridge_pair_begin", argNames: ["ek"]);
 
   @override
   BridgePairing crateApiBridgeBridgePairFinish({
     required List<int> secret,
+    required List<int> ct,
+    required List<int> ek,
     required List<int> extPub,
     required List<int> nonce,
     required List<int> commit,
@@ -1312,6 +1317,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(secret, serializer);
+          sse_encode_list_prim_u_8_loose(ct, serializer);
+          sse_encode_list_prim_u_8_loose(ek, serializer);
           sse_encode_list_prim_u_8_loose(extPub, serializer);
           sse_encode_list_prim_u_8_loose(nonce, serializer);
           sse_encode_list_prim_u_8_loose(commit, serializer);
@@ -1322,7 +1329,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_vault_failure,
         ),
         constMeta: kCrateApiBridgeBridgePairFinishConstMeta,
-        argValues: [secret, extPub, nonce, commit],
+        argValues: [secret, ct, ek, extPub, nonce, commit],
         apiImpl: this,
       ),
     );
@@ -1331,7 +1338,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiBridgeBridgePairFinishConstMeta =>
       const TaskConstMeta(
         debugName: "bridge_pair_finish",
-        argNames: ["secret", "extPub", "nonce", "commit"],
+        argNames: ["secret", "ct", "ek", "extPub", "nonce", "commit"],
       );
 
   @override
@@ -1784,11 +1791,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAppKey dco_decode_bridge_app_key(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return BridgeAppKey(
       appPub: dco_decode_list_prim_u_8_strict(arr[0]),
-      secret: dco_decode_list_prim_u_8_strict(arr[1]),
+      ct: dco_decode_list_prim_u_8_strict(arr[1]),
+      secret: dco_decode_list_prim_u_8_strict(arr[2]),
     );
   }
 
@@ -2204,8 +2212,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAppKey sse_decode_bridge_app_key(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_appPub = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_ct = sse_decode_list_prim_u_8_strict(deserializer);
     var var_secret = sse_decode_list_prim_u_8_strict(deserializer);
-    return BridgeAppKey(appPub: var_appPub, secret: var_secret);
+    return BridgeAppKey(appPub: var_appPub, ct: var_ct, secret: var_secret);
   }
 
   @protected
@@ -2695,6 +2704,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_bridge_app_key(BridgeAppKey self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(self.appPub, serializer);
+    sse_encode_list_prim_u_8_strict(self.ct, serializer);
     sse_encode_list_prim_u_8_strict(self.secret, serializer);
   }
 
