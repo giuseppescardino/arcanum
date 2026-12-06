@@ -165,6 +165,8 @@ jobs:
       PUBLISH: ${{ inputs.publish-images }}
     steps:
       - uses: actions/checkout@v7
+      # QEMU lets the amd64 runner build the arm64 variant (slow, but cached).
+      - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
 
       # Image names must be lowercase; the owner login may not be.
@@ -181,14 +183,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # linux/amd64 only. Without "publish-images" the images are built and
-      # discarded, as a build check.
+      # linux/amd64 and linux/arm64 (e.g. a Raspberry Pi NAS). Without
+      # "publish-images" the images are built and discarded, as a build check.
       - name: Server image
         uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/Dockerfile
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           push: ${{ env.PUBLISH == 'true' }}
           tags: |
             ${{ env.SERVER_IMAGE }}:latest
@@ -200,7 +202,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: deploy/backup
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           push: ${{ env.PUBLISH == 'true' }}
           tags: |
             ${{ env.BACKUP_IMAGE }}:latest
