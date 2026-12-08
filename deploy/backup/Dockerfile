@@ -10,7 +10,7 @@ ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 RUN go install -trimpath filippo.io/age/cmd/...@v1.3.2
 
 # Same major version as the db service, so pg_dump/pg_restore match it.
-FROM postgres:18
+FROM postgres:19
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
