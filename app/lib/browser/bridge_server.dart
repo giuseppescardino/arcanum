@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
+import '../src/rust/api/vault.dart' show VaultFailure;
 import 'bridge_clients.dart';
 import 'bridge_crypto.dart';
 import 'bridge_handler.dart';
@@ -18,15 +19,17 @@ const _maxCodeAttempts = 3;
 
 enum PairingResult { approved, wrongCode, rejected }
 
-/// A pairing started by a browser: committed first, then revealed. Only a
+/// A pairing started by a browser: committed first (with its ML-KEM key),
+/// answered with the app's key and ML-KEM ciphertext, then revealed. Only a
 /// revealed pairing is shown to the user, who must type the browser's
 /// code; the app never displays it.
 class PendingPairing {
-  PendingPairing._(this.id, this.name, this._commit, this._appKey);
+  PendingPairing._(this.id, this.name, this._commit, this._ek, this._appKey);
 
   final String id;
   final String name;
   final Uint8List _commit;
+  final Uint8List _ek;
   final BridgeAppKey _appKey;
   BridgePairing? _result;
   int _attempts = 0;
@@ -289,7 +292,7 @@ class BridgeServer extends ChangeNotifier {
   Future<Map<String, Object?>> _dispatch(Map<String, Object?> body) async {
     switch (body['type']) {
       case 'hello':
-        return {'app': 'arcanum', 'protocol': 1, 'pairing': pairingOpen};
+        return {'app': 'arcanum', 'protocol': 2, 'pairing': pairingOpen};
       case 'pair_start':
         return _pairStart(body);
       case 'pair_reveal':
@@ -307,25 +310,37 @@ class BridgeServer extends ChangeNotifier {
     }
   }
 
-  /// Step 1: the browser commits to its key without revealing it.
+  /// Step 1: the browser commits to its X25519 key without revealing it
+  /// and sends its ML-KEM key; the app answers with its X25519 key and the
+  /// ML-KEM ciphertext, both fixed before the reveal.
   Map<String, Object?> _pairStart(Map<String, Object?> body) {
     if (!pairingOpen) throw _HttpError(HttpStatus.forbidden, 'pairing_closed');
     if (_pending != null) throw _HttpError(HttpStatus.conflict, 'pairing_busy');
     final name = _field(body, 'name').trim();
     final Uint8List commit;
+    final Uint8List ek;
+    final BridgeAppKey appKey;
     try {
       commit = base64.decode(_field(body, 'commit'));
+      ek = base64.decode(_field(body, 'ek'));
+      appKey = crypto.pairBegin(ek);
     } on FormatException {
       throw _HttpError(HttpStatus.badRequest, 'bad_request');
+    } on VaultFailure {
+      throw _HttpError(HttpStatus.badRequest, 'bad_request');
     }
-    final appKey = crypto.pairBegin();
     _pending = PendingPairing._(
       _randomId(),
       name.isEmpty ? 'Browser' : name.substring(0, min(name.length, 40)),
       commit,
+      ek,
       appKey,
     );
-    return {'pairing': _pending!.id, 'pub': base64.encode(appKey.appPub)};
+    return {
+      'pairing': _pending!.id,
+      'pub': base64.encode(appKey.appPub),
+      'ct': base64.encode(appKey.ct),
+    };
   }
 
   /// Step 2: the browser reveals the key it committed to; only now can
@@ -338,6 +353,7 @@ class BridgeServer extends ChangeNotifier {
     try {
       p._result = crypto.pairFinish(
         p._appKey,
+        p._ek,
         base64.decode(_field(body, 'pub')),
         base64.decode(_field(body, 'nonce')),
         p._commit,

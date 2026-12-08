@@ -1,6 +1,6 @@
 // Service worker: the only part of the extension that talks to the app.
 // A classic worker (Safari does not run module service workers).
-importScripts('lib/url.js', 'lib/crypto.js', 'lib/client.js', 'lib/router.js', 'lib/browser.js');
+importScripts('lib/url.js', 'lib/ml-kem768.js', 'lib/crypto.js', 'lib/client.js', 'lib/router.js', 'lib/browser.js');
 
 const { ext, storageArea, idbStore, browserName, BridgeClient, createRouter } = globalThis.Arcanum;
 

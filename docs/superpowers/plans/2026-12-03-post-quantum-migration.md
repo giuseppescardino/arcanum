@@ -1,6 +1,28 @@
 # Piano di migrazione post-quantum
 
-Data: 2026-12-03 · Stato: Fase 0 completata, Fase 1 implementata sul branch `feat/pq-hybrid-tls` (vedi "Risultati Fase 1").
+Data: 2026-12-03 · Stato: Fasi 0–3 completate. Fase 1 su `feat/pq-hybrid-tls`, Fase 2 su `feat/pq-age-backups`, Fase 3 su `feat/pq-bridge-pairing` (ognuno parte dal precedente). Resta la Fase 4 (OPAQUE, solo monitoraggio).
+
+## Risultati Fase 3 (2026-12-04)
+
+- **Protocollo:** pairing v2 ibrido X25519 + ML-KEM-768, spec in `docs/superpowers/specs/2026-12-04-pq-bridge-pairing-design.md`. Rispetto alla bozza di questo piano, il ciphertext ML-KEM viene inviato dall'app **nella risposta a `pair_start`**, insieme alla sua chiave X25519, e non dopo il reveal. Se arrivasse dopo, un man in the middle potrebbe scegliere il ciphertext per ultimo e provarne ~10⁶ fino a far coincidere i codici, annullando il commit. Commit: `SHA-256("pm/bridge-commit/v2" ‖ ext_pub ‖ ek ‖ nonce)`. Trascrizione: `ext_pub ‖ app_pub ‖ ek ‖ ct`. IKM: `ss_x25519 ‖ ss_mlkem`.
+- **v1 rimosso** senza periodo di transizione (nessuna produzione). I browser già collegati continuano a funzionare perché la cifratura dei messaggi non cambia, ma restano con una chiave v1 finché non vengono ricollegati. `hello` risponde `protocol: 2`.
+- **Rust:** `ml-kem` 0.3.4 (controllo FIPS 203 della chiave di incapsulamento); MSRV del core 1.80 → 1.87. API FFI: `bridge_pair_begin(ek)` → `{app_pub, ct, secret}`, `bridge_pair_finish(secret, ct, ek, ext_pub, nonce, commit)`; binding Dart rigenerati con flutter_rust_bridge 2.13.0.
+- **Estensione:** `src/lib/ml-kem768.js` (43 KB) generato da `scripts/vendor-mlkem.sh` con `@noble/post-quantum` 0.7.1 ed esbuild 0.28.2 a versioni fissate, `--ignore-scripts`, `npm audit signatures` (6 firme e 6 attestazioni verificate). Il file standalone ufficiale esiste solo fino alla 0.5.1, quindi non è stato usato. X25519, SHA-256 e HKDF restano su WebCrypto.
+- **Test:** 25 test unitari del bridge, tra cui il rifiuto di una chiave che fallisce il controllo di modulo; FFI (commit con `ek` diverso rifiutato); vettori condivisi Rust → JS: l'estensione riproduce byte per byte keygen/encapsulate/decapsulate ML-KEM, commit, chiave e codice di entrambi i lati, quindi noble e RustCrypto sono interoperabili. Server Dart (`ct` nella risposta, `ek` mancante o non valido rifiutato); client dell'estensione (ciphertext non valido: pairing interrotto prima del reveal). `cargo deny` ok, `flutter analyze` pulito, 227 test Flutter e 66 test dell'estensione passati.
+- **Non provato:** un pairing reale tra l'app desktop in esecuzione e l'estensione caricata in Chrome/Safari. L'interoperabilità è coperta dai vettori e dai test FFI, ma non da un giro manuale nel browser.
+
+## Risultati Fase 2 (2026-12-04)
+
+- **Immagine di backup:** `age` v1.3.2 è compilato in uno stage `golang:1.25.14-trixie` con `go install filippo.io/age/cmd/...@v1.3.2` (`CGO_ENABLED=0`, `GOTOOLCHAIN=local`). Il modulo è verificato contro sum.golang.org, quindi non servono checksum scritti a mano né il pacchetto Debian 1.2.1.
+- **`backup.sh`:** il messaggio di aiuto indica `age-keygen -pq`; all'avvio il servizio scrive un avviso se `BACKUP_AGE_RECIPIENT` non è `age1pq1…`. Se manca il destinatario, il servizio continua a fermarsi con errore.
+- **`restore.sh`:** nessuna modifica di codice, perché `age -i` accetta un file con più chiavi. Documentato come tenere la chiave vecchia accanto a quella nuova.
+- **Documentazione:** `.env.example`, `server/README.md` (setup con `-pq` e la sezione "Switching to a post-quantum key") e SECURITY.md.
+- **Test end-to-end** (compose di sviluppo, progetto Docker isolato, poi rimosso):
+  - `age --version` dà v1.3.2; `age-keygen -pq` produce `AGE-SECRET-KEY-PQ-1…` e `age1pq1…`.
+  - Backup con la chiave classica (stanza `X25519`, con l'avviso nei log) e con quella PQ (stanza `mlkem768x25519`, nessun avviso, ~1,5 KB in più).
+  - `restore.sh` con un unico file che contiene entrambe le chiavi ripristina sia il backup PQ sia quello classico. Lo stato del database torna quello atteso (conteggio degli inviti 2, poi 1) e i backup di sicurezza pre-ripristino sono PQ.
+  - Con la sola chiave classica su un backup PQ, il ripristino si ferma alla verifica e il database resta intatto.
+- **Da fare in produzione:** generare la chiave PQ, aggiornare `BACKUP_AGE_RECIPIENT`, ricostruire il servizio `backup` e conservare la chiave vecchia finché i backup fatti con essa non sono scaduti.
 
 ## Risultati Fase 1 (2026-12-04)
 

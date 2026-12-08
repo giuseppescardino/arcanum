@@ -5,7 +5,7 @@ members = ["arcanum-crypto", "arcanum-proto", "arcanum-vault", "arcanum-sync", "
 [workspace.package]
 edition = "2021"
 license = "AGPL-3.0-or-later"
-rust-version = "1.80"
+rust-version = "1.87"
 
 [workspace.dependencies]
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }

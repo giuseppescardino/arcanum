@@ -49,8 +49,18 @@ recipient() {
   elif [ -r "$AGE_KEY_FILE" ]; then
     age-keygen -y "$AGE_KEY_FILE"
   else
-    die "BACKUP_AGE_RECIPIENT is not set in deploy/.env (generate the keys with: docker compose run --rm backup age-keygen)"
+    die "BACKUP_AGE_RECIPIENT is not set in deploy/.env (generate the keys with: docker compose run --rm -T backup age-keygen -pq)"
   fi
+}
+
+# Post-quantum recipients start with age1pq1 (ML-KEM-768 + X25519). A classic
+# X25519 recipient still works, but a dump recorded today could be decrypted
+# by a future quantum computer.
+warn_if_classic() {
+  case "$1" in
+    age1pq1*) ;;
+    *) log "WARNING: BACKUP_AGE_RECIPIENT is not post-quantum: generate a new key with \`age-keygen -pq\` (see server/README.md)" ;;
+  esac
 }
 
 # Writes a backup and prints its path. $1 = optional suffix.
@@ -81,8 +91,11 @@ backup_and_rotate() {
 }
 
 cmd_loop() {
+  local rcpt
   require_writable_dir
-  recipient >/dev/null
+  # A plain assignment, so `set -e` stops here if there is no recipient.
+  rcpt=$(recipient)
+  warn_if_classic "$rcpt"
   log "backup every ${INTERVAL_HOURS}h to $BACKUP_DIR, keeping ${RETENTION_DAYS} days"
   trap 'exit 0' TERM INT
   while true; do

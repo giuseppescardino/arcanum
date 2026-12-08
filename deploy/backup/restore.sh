@@ -8,6 +8,8 @@
 #
 #   -f FILE     compose file to use (repeatable; default: ../docker-compose.yml)
 #   --key FILE  age private key (not needed with --list)
+#               (may hold several keys, one per line: keep the old key
+#               next to the new one after a key change)
 #   --list      list the backups in BACKUP_DIR
 #   latest      the newest backup
 #   <file>      a file name in BACKUP_DIR, a prefix of one (20261103,

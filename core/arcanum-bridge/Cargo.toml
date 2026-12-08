@@ -15,6 +15,7 @@ rand_core.workspace = true
 zeroize.workspace = true
 data-encoding.workspace = true
 thiserror.workspace = true
+ml-kem = { version = "0.3.4", default-features = false, features = ["getrandom", "zeroize"] }
 
 [dev-dependencies]
 hex.workspace = true

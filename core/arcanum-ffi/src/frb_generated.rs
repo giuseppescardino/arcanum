@@ -1434,9 +1434,10 @@ fn wire__crate__api__bridge__bridge_pair_begin_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_ek = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::bridge::bridge_pair_begin())?;
+            transform_result_sse::<_, crate::api::vault::VaultFailure>((move || {
+                let output_ok = crate::api::bridge::bridge_pair_begin(api_ek)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -1464,6 +1465,8 @@ fn wire__crate__api__bridge__bridge_pair_finish_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_secret = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_ct = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_ek = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_ext_pub = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_nonce = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_commit = <Vec<u8>>::sse_decode(&mut deserializer);
@@ -1471,6 +1474,8 @@ fn wire__crate__api__bridge__bridge_pair_finish_impl(
             transform_result_sse::<_, crate::api::vault::VaultFailure>((move || {
                 let output_ok = crate::api::bridge::bridge_pair_finish(
                     api_secret,
+                    api_ct,
+                    api_ek,
                     api_ext_pub,
                     api_nonce,
                     api_commit,
@@ -1913,9 +1918,11 @@ impl SseDecode for crate::api::bridge::BridgeAppKey {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_appPub = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_ct = <Vec<u8>>::sse_decode(deserializer);
         let mut var_secret = <Vec<u8>>::sse_decode(deserializer);
         return crate::api::bridge::BridgeAppKey {
             app_pub: var_appPub,
+            ct: var_ct,
             secret: var_secret,
         };
     }
@@ -2519,6 +2526,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::bridge::BridgeAppKey {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.app_pub.into_into_dart().into_dart(),
+            self.ct.into_into_dart().into_dart(),
             self.secret.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -2983,6 +2991,7 @@ impl SseEncode for crate::api::bridge::BridgeAppKey {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.app_pub, serializer);
+        <Vec<u8>>::sse_encode(self.ct, serializer);
         <Vec<u8>>::sse_encode(self.secret, serializer);
     }
 }

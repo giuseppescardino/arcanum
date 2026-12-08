@@ -82,6 +82,7 @@ void main() {
       'type': 'pair_start',
       'name': 'Chrome',
       'commit': nonce,
+      'ek': base64.encode(List.filled(FakeBridgeCrypto.ekLength, 6)),
     });
     await post({
       'type': 'pair_reveal',

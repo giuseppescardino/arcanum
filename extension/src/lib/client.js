@@ -5,7 +5,7 @@
 
 (() => {
 globalThis.Arcanum ??= {};
-const { commitment, derive, fromB64, generateKeyPair, importKey, open, seal, toB64 } = globalThis.Arcanum;
+const { commitment, derive, fromB64, generateKeyPair, generateKemKeyPair, importKey, kemDecapsulate, open, seal, toB64 } = globalThis.Arcanum;
 
 const PORTS = [47613, 47614, 47615];
 const PAIRING_TIMEOUT_MS = 130_000;
@@ -115,17 +115,29 @@ class BridgeClient {
   }
 
   /**
-   * Pairs with the app; `onCode(code)` shows the 6 digits the user types in
-   * the app. The key is committed before the app's key is known and revealed
-   * only afterwards.
+   * Pairs with the app (hybrid X25519 + ML-KEM-768); `onCode(code)` shows
+   * the 6 digits the user types in the app. The X25519 key is committed
+   * before the app's key and ML-KEM ciphertext are known, and revealed only
+   * afterwards.
    */
   async pair(name, onCode) {
     const kp = await generateKeyPair();
+    const kem = generateKemKeyPair();
     const nonce = crypto.getRandomValues(new Uint8Array(32));
-    const commit = await commitment(kp.publicRaw, nonce);
-    const start = await this._send({ type: 'pair_start', name, commit: toB64(commit) });
+    const commit = await commitment(kp.publicRaw, kem.ek, nonce);
+    const start = await this._send({ type: 'pair_start', name, commit: toB64(commit), ek: toB64(kem.ek) });
     if (start.status !== 200) throw new BridgeError(start.json.error || 'bad_response');
-    const appPub = fromB64(start.json.pub);
+    let appPub, ct, kemShared;
+    try {
+      appPub = fromB64(start.json.pub);
+      ct = fromB64(start.json.ct);
+      if (appPub.length !== 32) throw new Error('bad key');
+      kemShared = kemDecapsulate(ct, kem.dk);
+    } catch {
+      throw new BridgeError('bad_response');
+    } finally {
+      kem.dk.fill(0);
+    }
     const reveal = await this._send({
       type: 'pair_reveal',
       pairing: start.json.pairing,
@@ -133,7 +145,8 @@ class BridgeClient {
       nonce: toB64(nonce),
     });
     if (reveal.status !== 200) throw new BridgeError('pairing_rejected');
-    const { keyRaw, code } = await derive(kp.privateKey, kp.publicRaw, appPub, appPub);
+    const { keyRaw, code } = await derive(kp.privateKey, appPub, kemShared, { extPub: kp.publicRaw, appPub, ek: kem.ek, ct });
+    kemShared.fill(0);
     onCode(code);
     const deadline = this.now() + PAIRING_TIMEOUT_MS;
     while (this.now() <= deadline) {
