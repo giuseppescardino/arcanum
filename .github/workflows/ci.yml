@@ -8,6 +8,11 @@ name: CI
 # `gh workflow run ci.yml`.
 on:
   workflow_dispatch:
+    inputs:
+      publish-images:
+        description: 'Push the server and backup images to ghcr.io (tags: latest and the commit SHA)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -151,12 +156,59 @@ jobs:
         run: cargo audit --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2023-0071 ${{ matrix.audit-ignore }}
 
   docker:
-    name: Docker image
+    name: Docker images (server + backup)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH: ${{ inputs.publish-images }}
     steps:
       - uses: actions/checkout@v7
-      - name: docker build
-        run: docker build -f deploy/Dockerfile -t arcanum-server:${{ github.sha }} .
+      # QEMU lets the amd64 runner build the arm64 variant (slow, but cached).
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      # Image names must be lowercase; the owner login may not be.
+      - name: Image names
+        run: |
+          prefix="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/arcanum"
+          echo "SERVER_IMAGE=$prefix-server" >> "$GITHUB_ENV"
+          echo "BACKUP_IMAGE=$prefix-backup" >> "$GITHUB_ENV"
+
+      - uses: docker/login-action@v4
+        if: env.PUBLISH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # linux/amd64 and linux/arm64 (e.g. a Raspberry Pi NAS). Without
+      # "publish-images" the images are built and discarded, as a build check.
+      - name: Server image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: |
+            ${{ env.SERVER_IMAGE }}:latest
+            ${{ env.SERVER_IMAGE }}:${{ github.sha }}
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,scope=server,mode=max
+
+      - name: Backup image
+        uses: docker/build-push-action@v7
+        with:
+          context: deploy/backup
+          platforms: linux/amd64,linux/arm64
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: |
+            ${{ env.BACKUP_IMAGE }}:latest
+            ${{ env.BACKUP_IMAGE }}:${{ github.sha }}
+          cache-from: type=gha,scope=backup
+          cache-to: type=gha,scope=backup,mode=max
 
   # ------------------------------------------------------------ extension
   extension:
