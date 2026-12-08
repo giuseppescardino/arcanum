@@ -6,7 +6,7 @@ Data: 2026-12-03 · Stato: Fase 0 completata, Fase 1 implementata sul branch `fe
 
 - `arcanum-sync` usa `ureq` con `rustls-no-provider` + `rustls-webpki-roots` e un provider `aws-lc-rs` esplicito con `prefer-post-quantum` (`src/tls.rs`), sia per il client sync sia per il controllo delle password compromesse. `ring` non è più nell'albero delle dipendenze del core; resta solo in `e2e`, perché il suo `ureq` 2 lo attiva su `rustls`, ma il client passa comunque il proprio provider.
 - **Test:** X25519MLKEM768 al primo posto tra i gruppi offerti; un handshake reale contro un server rustls locale che accetta *solo* X25519MLKEM768; entrambi gli agent costruiti con questa configurazione.
-- **Cross-compilazione locale di `rust_lib_arcanum`:** `aarch64-apple-ios` (deployment target 11.0, quello del podspec), `aarch64-apple-ios-sim`, `x86_64-apple-darwin` e `aarch64-linux-android` (NDK 28) compilano. Con target iOS 10.0 (default di rustc senza Xcode) il link fallisce per `___chkstk_darwin`; Xcode passa sempre il target del pod. Windows e Linux non sono stati provati in locale: li copre la CI.
+- **Cross-compilazione locale di `rust_lib_arcanum`:** `aarch64-apple-ios` (deployment target 11.0, quello del podspec), `aarch64-apple-ios-sim`, `x86_64-apple-darwin` e `aarch64-linux-android` (NDK 28) compilano. Con target iOS 10.0 (default di rustc senza Xcode) il link fallisce per `___chkstk_darwin`; Xcode passa sempre il target del pod. Windows e Linux: verificati il 2026-12-08 dalla CI completa (desktop Windows e Linux, Android, iOS, macOS universal, e2e con PostgreSQL); su Windows anche `cargo test` del core in locale.
 - **Già presenti su `main`, non introdotti da qui:** `cargo deny check advisories` fallisce per RUSTSEC-2026-0592 (`url`), RUSTSEC-2026-0620 (`curve25519-dalek`, backend AVX-512) e un `pin-project-lite` ritirato.
 
 ## Risultati Fase 0 (2026-12-03)
@@ -112,7 +112,7 @@ Ogni fase è indipendente e rilasciabile da sola.
 ## Rischi e decisioni aperte
 
 - **Licenza aws-lc** (fase 1): risolta in Fase 0, nessun blocco.
-- **Cross-compilazione aws-lc-rs** (fase 1): ok su iOS, simulatore, macOS e Android; Windows e Linux affidati alla CI.
+- **Cross-compilazione aws-lc-rs** (fase 1): ok su tutti i target (iOS, simulatore, macOS, Android, Windows, Linux).
 - **MSRV per `ml-kem` 0.3** (fase 3): 1.80 → 1.87, oppure `ml-kem` 0.2.x.
 - **Maturità delle librerie ML-KEM in puro Rust/JS**: preferire implementazioni con audit o ampiamente usate; usare sempre la modalità **ibrida**, così la sicurezza non scende mai sotto quella attuale anche se ML-KEM avesse difetti.
 - **Secret Key a 128 bit**: tenuta volutamente invariata (vedi sopra).
