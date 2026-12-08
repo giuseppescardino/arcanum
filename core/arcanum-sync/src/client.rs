@@ -39,6 +39,7 @@ impl Client {
             // Error statuses carry a JSON body that `check` maps to SyncError.
             .http_status_as_error(false)
             .user_agent(concat!("arcanum-sync/", env!("CARGO_PKG_VERSION")))
+            .tls_config(crate::tls::config())
             .build()
             .into();
         Ok(Self {
@@ -322,6 +323,12 @@ fn normalize_url(raw: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agent_uses_post_quantum_tls() {
+        let client = Client::new("https://sync.example.com").unwrap();
+        assert!(crate::tls::uses_pq_config(&client.agent));
+    }
 
     #[test]
     fn url_rules() {

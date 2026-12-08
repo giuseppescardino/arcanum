@@ -23,6 +23,7 @@ Reference implementation: `core/arcanum-crypto`.
 | Key combination | HKDF-SHA256 | `hkdf`, `sha2` |
 | Authenticated encryption | XChaCha20-Poly1305, random 192-bit nonce | `chacha20poly1305` |
 | Randomness | Operating system CSPRNG | `rand_core::OsRng` |
+| Transport (client) | TLS 1.2/1.3, hybrid X25519MLKEM768 key exchange preferred | `rustls` + `aws-lc-rs` |
 | Memory hygiene | zeroing on drop | `zeroize` |
 
 ## Key hierarchy
@@ -186,6 +187,21 @@ The extension (`extension/`) fills saved logins, suggests generated passwords an
 
 - **Generator:** uses the system CSPRNG with uniform sampling (rejection sampling, no modulo bias). Every selected character set appears at least once. Passphrases use the EFF Large Wordlist (7776 words, about 12.9 bits per word).
 - **TOTP:** 2FA keys are item fields, so they are encrypted and synced like everything else. Codes are computed locally per RFC 6238, verified against the official test vectors. Keys shorter than 80 bits are rejected.
+
+## Quantum resistance
+
+A large quantum computer would break elliptic-curve cryptography (Shor) and halve the effective strength of symmetric keys and hashes (Grover). The main worry today is *harvest now, decrypt later*: traffic or files recorded now and decrypted once such a computer exists. Migration plan: [docs/superpowers/plans/2026-12-03-post-quantum-migration.md](superpowers/plans/2026-12-03-post-quantum-migration.md).
+
+- **Vault data is already quantum-resistant.** Its whole chain is symmetric: Argon2id, HKDF-SHA256 and XChaCha20-Poly1305 with 256-bit keys keep about 128 bits of security under Grover. The same holds for the encrypted backup export, session tokens (SHA-256), invite hashes and HMAC.
+- **Secret Key (128 bits):** under Grover a search would still cost about 2⁶⁴ sequential Argon2id runs at 64 MiB each, the same level as NIST category 1 (AES-128). It is kept at 128 bits.
+- **Elliptic-curve parts**, none of which protects vault contents directly:
+
+| Where | Today | What a recorded transcript would expose | Status |
+|---|---|---|---|
+| TLS to the sync server and the breach check | Hybrid **X25519MLKEM768**: the client (`rustls` + `aws-lc-rs`, `arcanum-sync/src/tls.rs`) offers it first, and Caddy accepts it; X25519 only as a fallback for servers without it | Nothing, once both ends use the hybrid group | Done |
+| Browser bridge pairing | X25519 | The per-browser AES key, so later requests on that browser (recording needs root on the device) | Hybrid X25519 + ML-KEM-768 pairing planned |
+| Server backups (`age`) | X25519 recipient | Database dump: ciphertexts, OPAQUE records, token hashes | Hybrid `age1pq1…` recipient planned |
+| OPAQUE login | Ristretto255 OPRF + 3DH | The server's OPRF key and the session key. Not the Auth Key: an offline guess still needs the Secret Key's 128 bits | No post-quantum OPRF is standardized; monitored |
 
 ## Known residual risks
 

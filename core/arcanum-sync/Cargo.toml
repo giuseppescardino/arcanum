@@ -16,9 +16,14 @@ serde_json.workspace = true
 rand_core.workspace = true
 thiserror.workspace = true
 # Blocking client: calls already run on a worker thread (flutter_rust_bridge).
-# rustls + ring cross-compiles to Android/iOS without system OpenSSL.
-ureq = { version = "3", features = ["json"] }
+# TLS is rustls with the aws-lc-rs provider (set in src/tls.rs), not ureq's
+# default ring: only aws-lc-rs has the hybrid post-quantum X25519MLKEM768.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 url = "2"
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 [lints]
 workspace = true

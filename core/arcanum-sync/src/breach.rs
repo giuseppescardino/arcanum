@@ -50,6 +50,7 @@ fn agent() -> &'static ureq::Agent {
                 "Arcanum-password-manager/",
                 env!("CARGO_PKG_VERSION")
             ))
+            .tls_config(crate::tls::config())
             .build()
             .into()
     })
@@ -62,6 +63,11 @@ mod tests {
     use std::thread;
 
     use super::*;
+
+    #[test]
+    fn agent_uses_post_quantum_tls() {
+        assert!(crate::tls::uses_pq_config(agent()));
+    }
 
     /// One-shot HTTP server: returns the request head it received.
     fn serve(status: &'static str, body: &'static str) -> (String, thread::JoinHandle<String>) {

@@ -9,6 +9,7 @@
 pub mod breach;
 mod client;
 mod error;
+mod tls;
 
 pub use client::Client;
 pub use error::{Result, SyncError};

@@ -46,7 +46,7 @@ pub fn seal_with_nonce(
     // Encryption only fails for plaintexts beyond GCM's ~64 GiB limit.
     let ct = cipher
         .encrypt(
-            Nonce::from_slice(&nonce),
+            &Nonce::from(nonce),
             Payload {
                 msg: plaintext,
                 aad: &aad,
@@ -69,9 +69,10 @@ pub fn open(
         return Err(BridgeError::Decrypt);
     }
     let (nonce, ct) = raw.split_at(12);
+    let nonce = Nonce::try_from(nonce).map_err(|_| BridgeError::Decrypt)?;
     let aad = aad(client, dir);
     Aes256Gcm::new(key.into())
-        .decrypt(Nonce::from_slice(nonce), Payload { msg: ct, aad: &aad })
+        .decrypt(&nonce, Payload { msg: ct, aad: &aad })
         .map_err(|_| BridgeError::Decrypt)
 }
 
