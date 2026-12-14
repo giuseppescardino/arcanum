@@ -5,7 +5,7 @@
 # against the Go checksum database (sum.golang.org), so the source is the
 # one tagged upstream. GOTOOLCHAIN=local: build with this image's Go and
 # never download another toolchain.
-FROM golang:1.25.14-trixie AS age
+FROM golang:1.27.4-trixie AS age
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 RUN go install -trimpath filippo.io/age/cmd/...@v1.3.2
 
